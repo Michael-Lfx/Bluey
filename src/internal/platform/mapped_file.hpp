@@ -5,7 +5,7 @@
 #include <memory>
 #include <string>
 
-namespace edgeinfer {
+namespace bluey {
 class MappedFile final {
 public:
     explicit MappedFile(const std::filesystem::path& path);

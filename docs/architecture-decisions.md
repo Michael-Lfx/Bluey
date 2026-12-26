@@ -1,24 +1,25 @@
-# Architecture decisions — initial GGUF loader
+# Bluey architecture decisions
 
 ## Language boundary
 
-The inference engine is C++20. The serving layer is planned as Rust and communicates with the engine through a versioned C ABI or a local IPC boundary. Rust owns HTTP concerns; C++ owns model memory, graph/runtime, and accelerator interoperability.
+Bluey is a C++20 library. A future Rust serving layer communicates through a versioned C ABI or local IPC; Rust owns HTTP/session concerns, while C++ owns model data, memory, graph/runtime, and accelerator interoperability.
 
-## Format vs model semantics
+## Public API boundary
 
-`formats/gguf` knows the GGUF binary format. It does not know transformer semantics.
-`ModelInfo` is a normalized description of the artifact.
-`models/` and `families/` interpret architecture metadata and build execution graphs.
-`runtime/` schedules and executes those graphs.
+Only `include/bluey/` is public. It describes model metadata, GGUF loading, tensor lookup/views, and logging. The GGUF cursor/parser, mmap implementation, platform handles, and parser-specific intermediate structures live under `src/internal/` and are not installed.
 
-## Memory
+## Hybrid GGUF parsing
 
-The loader uses read-only mmap. It does not eagerly copy all model weights into heap allocations. Tensor descriptors retain a shared mapping owner. The OS page cache is the initial backing/residency mechanism; a later explicit residency manager may stage selected ranges into RAM/GPU/NPU memory.
+Bluey owns the GGUF parser and normalized data structures. When GGML is installed, Bluey uses GGML's authoritative `ggml_type_size` and `ggml_blck_size` definitions to compute tensor storage sizes. Without GGML, a deliberately limited fallback table handles known types and leaves unknown types with `storage_bytes == 0`. No GGML types escape the public API. This avoids binding the public library ABI to ggml while still using its format/type knowledge where it matters.
 
-## Graph construction
+## Logging
 
-GGUF stores architecture metadata and tensor weights, not a complete executable inference graph. A model-family implementation builds the logical graph from `ModelInfo` and the tensor catalog. The execution planner maps graph operations to providers.
+Bluey exposes a small logging facade. The implementation uses spdlog when available; an offline stderr fallback keeps the core buildable without fetching third-party code. Engine modules do not include spdlog headers directly.
 
-## Why self-contained parsing first
+## Memory and lifetime
 
-The initial parser is dependency-free and useful for learning, tests, and deterministic metadata inspection. A future ggml-base adapter or differential test can be added. The normalized ModelInfo/ModelStore boundary must remain independent of whichever parser implementation is selected.
+GGUF files are mapped read-only. `TensorCatalog` owns the mappings, and `TensorView` holds a shared mapping owner so its byte span remains valid even if the `LoadedModel` wrapper is destroyed. No eager weight copy is performed. Unknown tensor encodings expose a conservative byte range up to the next tensor offset or end of shard; consumers must not assume this range is an exact encoded tensor size.
+
+## Model semantics and graph construction
+
+GGUF contains architecture metadata and tensor weights, not a complete executable graph. `ModelInfo` is a normalized artifact description. A future model-family extension interprets architecture metadata and maps tensor names to logical operations; the graph builder constructs the logical transformer graph; the planner maps operations to CPU/GPU/NPU providers.

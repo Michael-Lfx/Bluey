@@ -1,4 +1,4 @@
-#include "edgeinfer/platform/mapped_file.hpp"
+#include "internal/platform/mapped_file.hpp"
 #include <cerrno>
 #include <stdexcept>
 #include <system_error>
@@ -12,7 +12,7 @@
 #include <unistd.h>
 #endif
 
-namespace edgeinfer {
+namespace bluey {
 MappedFile::MappedFile(const std::filesystem::path &path) : path_(path) {
 #ifdef _WIN32
   HANDLE file =
@@ -91,4 +91,4 @@ bool MappedFile::contains(std::uint64_t offset,
                           std::uint64_t length) const noexcept {
   return offset <= size_ && length <= size_ - offset;
 }
-} // namespace edgeinfer
+} // namespace bluey
